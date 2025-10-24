@@ -1,0 +1,285 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id          String   @id @default(cuid())
+  name        String
+  code        String   @unique
+  vatNumber   String?
+  address     String?
+  city        String?
+  province    String?
+  postalCode  String?
+  country     String   @default("IT")
+  email       String?
+  phone       String?
+  website     String?
+  logo        String?
+  settings    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  users       User[]
+  companies   Company[]
+  subscriptions Subscription[]
+  
+  @@map("tenants")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  displayName String
+  permissions Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  users       User[]
+  
+  @@map("roles")
+}
+
+model User {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  password    String
+  firstName   String
+  lastName    String
+  phone       String?
+  isActive    Boolean  @default(true)
+  lastLogin   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  roleId      String
+  role        Role     @relation(fields: [roleId], references: [id])
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  
+  auditLogs   AuditLog[]
+  sentMessages Message[] @relation("SentMessages")
+  receivedMessages Message[] @relation("ReceivedMessages")
+  
+  @@map("users")
+}
+
+model Company {
+  id          String   @id @default(cuid())
+  name        String
+  legalName   String?
+  vatNumber   String?
+  taxCode     String?
+  ccnlType    String   // Tipo CCNL (Commercio, Metalmeccanico, etc.)
+  address     String?
+  city        String?
+  province    String?
+  postalCode  String?
+  country     String   @default("IT")
+  email       String?
+  phone       String?
+  website     String?
+  logo        String?
+  isActive    Boolean  @default(true)
+  settings    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  
+  employees   Employee[]
+  payrolls    Payroll[]
+  attendances Attendance[]
+  documents   Document[]
+  messages    Message[]
+  
+  @@map("companies")
+}
+
+model Employee {
+  id              String   @id @default(cuid())
+  firstName       String
+  lastName        String
+  email           String?
+  phone           String?
+  birthDate       DateTime?
+  birthPlace      String?
+  address         String?
+  city            String?
+  province        String?
+  postalCode      String?
+  country         String   @default("IT")
+  taxCode         String   @unique
+  vatNumber       String?
+  hireDate        DateTime
+  terminationDate DateTime?
+  jobTitle        String?
+  level           String?  // Livello contrattuale
+  classification  String?  // Classificazione (es. Operaio, Impiegato)
+  contractType    String   @default("CDI") // CDI, CDD, Apprendistato
+  workingHours    Decimal  @default(40) // Ore settimanali
+  salary          Decimal? // Stipendio lordo annuale
+  isActive        Boolean  @default(true)
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  payrolls        Payroll[]
+  attendances     Attendance[]
+  documents       Document[]
+  
+  @@map("employees")
+}
+
+model Payroll {
+  id              String   @id @default(cuid())
+  year            Int
+  month           Int
+  periodStart     DateTime
+  periodEnd       DateTime
+  grossSalary     Decimal
+  netSalary       Decimal
+  deductions      Decimal
+  taxes           Decimal
+  socialSecurity  Decimal
+  overtime        Decimal?
+  holidays        Int      @default(0)
+  sickDays        Int      @default(0)
+  leaveDays       Int      @default(0)
+  otherPayments   Json?    // Altri pagamenti straordinari
+  isProcessed     Boolean  @default(false)
+  processedAt     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  employeeId      String
+  employee        Employee @relation(fields: [employeeId], references: [id])
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  @@map("payrolls")
+}
+
+model Attendance {
+  id          String   @id @default(cuid())
+  date        DateTime
+  checkIn     DateTime?
+  checkOut    DateTime?
+  hoursWorked Decimal?
+  overtime    Decimal?
+  status      String   @default("PRESENT") // PRESENT, ABSENT, HOLIDAY, SICK, LEAVE
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  employeeId  String
+  employee    Employee @relation(fields: [employeeId], references: [id])
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id])
+  
+  @@map("attendances")
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  name        String
+  type        String   // CONTRACT, PAYSLIP, LETTER, CERTIFICATE, OTHER
+  fileUrl     String
+  fileSize    Int?
+  mimeType    String?
+  metadata    Json?
+  isSigned    Boolean  @default(false)
+  signedAt    DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  employeeId  String?
+  employee    Employee? @relation(fields: [employeeId], references: [id])
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id])
+  
+  @@map("documents")
+}
+
+model Message {
+  id          String   @id @default(cuid())
+  subject     String
+  content     String
+  type        String   @default("GENERAL") // GENERAL, PAYROLL, CONTRACT, COMPLAINT
+  priority    String   @default("NORMAL") // LOW, NORMAL, HIGH, URGENT
+  status      String   @default("OPEN") // OPEN, IN_PROGRESS, CLOSED
+  attachments Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  senderId    String
+  sender      User     @relation("SentMessages", fields: [senderId], references: [id])
+  receiverId  String
+  receiver    User     @relation("ReceivedMessages", fields: [receiverId], references: [id])
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id])
+  
+  @@map("messages")
+}
+
+model Subscription {
+  id          String   @id @default(cuid())
+  stripeId    String   @unique
+  status      String   // ACTIVE, CANCELED, PAST_DUE
+  plan        String   // STARTER, PRO, ENTERPRISE
+  price       Decimal
+  currency    String   @default("EUR")
+  interval    String   @default("month") // month, year
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime?
+  cancelAtPeriodEnd  Boolean @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  
+  @@map("subscriptions")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  action      String
+  entity      String
+  entityId    String?
+  changes     Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  
+  @@map("audit_logs")
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  title       String
+  content     String
+  type        String   // DEADLINE, PAYROLL, CONTRACT_RENEWAL, ANOMALY
+  severity    String   @default("INFO") // INFO, WARNING, ERROR
+  isRead      Boolean  @default(false)
+  actionUrl   String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  
+  @@map("notifications")
+}
